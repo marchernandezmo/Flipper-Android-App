@@ -12,7 +12,7 @@ jobs:
   test-and-build:
     if: github.repository == 'marchernandezmo/Flipper-Android-App' && github.ref == 'refs/heads/lab/nfc-readonly-recovery'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       ORG_GRADLE_PROJECT_is_google_feature: 'false'
       ORG_GRADLE_PROJECT_is_metric_enabled: 'false'
@@ -37,13 +37,23 @@ jobs:
         with:
           cache-read-only: true
       - name: Run synchronization and RPC regression tests
+        timeout-minutes: 40
         run: |
-          ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g \
+          ./gradlew --no-daemon --max-workers=2 --console=plain --info --stacktrace \
+            --no-configuration-cache --no-parallel \
+            -Dorg.gradle.isolated-projects=false -Dorg.gradle.unsafe.isolated-projects=false \
+            -Dorg.gradle.internal.http.connectionTimeout=30000 -Dorg.gradle.internal.http.socketTimeout=60000 \
+            -Dorg.gradle.jvmargs=-Xmx4g \
             :components:bridge:synchronization:impl:testAndroidHostTest \
             :components:bridge:connection:feature:rpc:impl:testAndroidHostTest
       - name: Build isolated debug APK
+        timeout-minutes: 40
         run: |
-          ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g :instances:android:app:assembleDebug
+          ./gradlew --no-daemon --max-workers=2 --console=plain --info --stacktrace \
+            --no-configuration-cache --no-parallel \
+            -Dorg.gradle.isolated-projects=false -Dorg.gradle.unsafe.isolated-projects=false \
+            -Dorg.gradle.internal.http.connectionTimeout=30000 -Dorg.gradle.internal.http.socketTimeout=60000 \
+            -Dorg.gradle.jvmargs=-Xmx4g :instances:android:app:assembleDebug
       - name: Verify isolation and signing
         shell: bash
         run: |
