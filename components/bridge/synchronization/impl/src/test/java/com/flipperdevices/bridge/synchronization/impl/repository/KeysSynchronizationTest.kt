@@ -95,6 +95,30 @@ class KeysSynchronizationTest {
     }
 
     @Test
+    fun `forced synchronization scans NFC even when timestamp matches`() = runTest {
+        coEvery {
+            timestampSynchronizationChecker.fetchFoldersTimestamp(any(), any())
+        } returns mapOf(FlipperKeyType.NFC to TEST_LAST_TIMESTAMP)
+        coEvery { simpleKeyApi.getExistKeys(FlipperKeyType.NFC) } returns emptyList()
+        coEvery { androidHashRepository.getHashes(emptyList()) } returns emptyList()
+        coEvery {
+            manifestRepository.compareFolderKeysWithManifest(
+                FlipperKeyType.NFC.flipperDir, emptyList(), DiffSource.ANDROID
+            )
+        } returns emptyList()
+        coEvery {
+            manifestTimestampRepository.isUpdateRequired(FlipperKeyType.NFC, TEST_LAST_TIMESTAMP)
+        } returns false
+
+        underTest.syncKeys(detailedProgressWrapperTrackerStub(), force = true)
+
+        coVerify(exactly = 1) { folderKeySynchronization.syncFolder(FlipperKeyType.NFC, any()) }
+        coVerify(exactly = 1) {
+            manifestTimestampRepository.setTimestampForType(FlipperKeyType.NFC, TEST_LAST_TIMESTAMP)
+        }
+    }
+
+    @Test
     fun `not skip synchronization if android have changes`() = runTest {
         coEvery {
             timestampSynchronizationChecker.fetchFoldersTimestamp(

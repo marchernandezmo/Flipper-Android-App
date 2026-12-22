@@ -19,6 +19,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
 
@@ -155,4 +156,36 @@ class FolderKeySynchronizationTest {
             )
         }
     }
+    @Test
+    fun `failed synchronization does not commit manifest or mark keys synchronized`() = runTest {
+        val failure = IllegalStateException("Simulated transfer failure")
+        val incoming = KeyDiff(
+            KeyWithHash(FlipperFilePath("nfc", "test.nfc"), "hash"),
+            KeyAction.ADD,
+            DiffSource.FLIPPER
+        )
+        coEvery { simpleKeyApi.getExistKeys(FlipperKeyType.NFC) } returns emptyList()
+        coEvery { androidHashRepository.getHashes(emptyList()) } returns emptyList()
+        coEvery {
+            flipperHashRepository.getHashesForType(FlipperKeyType.NFC, any())
+        } returns listOf(incoming.newHash)
+        coEvery {
+            manifestRepository.compareFolderKeysWithManifest("nfc", emptyList(), DiffSource.ANDROID)
+        } returns emptyList()
+        coEvery {
+            manifestRepository.compareFolderKeysWithManifest("nfc", listOf(incoming.newHash), DiffSource.FLIPPER)
+        } returns listOf(incoming)
+        coEvery {
+            keyDiffApplier.applyDiffs(listOf(incoming), emptyList(), any())
+        } throws failure
+
+        val result = runCatching {
+            underTest.syncFolder(FlipperKeyType.NFC, detailedProgressWrapperTrackerStub())
+        }
+
+        assertSame(failure, result.exceptionOrNull())
+        coVerify(exactly = 0) { manifestRepository.updateManifest(any<String>(), any()) }
+        coVerify(exactly = 0) { synchronizationRepository.markAsSynchronized(any()) }
+    }
+
 }

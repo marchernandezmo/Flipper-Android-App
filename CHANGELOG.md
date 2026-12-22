@@ -4,6 +4,7 @@
 
 - [Feature] Migrate app onto new BLE api
 - [Feature] Replaced old android library with multiplatform
+- [FIX] Honor forced archive synchronization and avoid committing failed file transfers
 - [FIX] Fix synchronization hanging when favorites.txt is missing
 - [FIX] Fix CI for desktop sample app
 - [Refactor] Migrate to metro DI

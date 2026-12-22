@@ -70,6 +70,10 @@ class KeyDiffApplierImpl @Inject constructor(
                 "${appliedKeysToAndroid.size} from ${diffForAndroid.size} changes"
         }
 
+        check(appliedKeysToAndroid.size == diffForAndroid.size) {
+            "Not all changes were applied to Android"
+        }
+
         // Apply changes for Flipper
         val appliedKeysToFlipper = diffKeyExecutor.executeBatch(
             source = androidStorage,
@@ -85,6 +89,9 @@ class KeyDiffApplierImpl @Inject constructor(
         info {
             "[Keys] Flipper, successful applied" +
                 " ${appliedKeysToFlipper.size} from ${diffForFlipper.size} changes"
+        }
+        check(appliedKeysToFlipper.size == diffForFlipper.size) {
+            "Not all changes were applied to Flipper"
         }
     }
 }

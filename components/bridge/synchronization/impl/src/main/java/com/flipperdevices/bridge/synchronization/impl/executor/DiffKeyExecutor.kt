@@ -14,6 +14,7 @@ import com.flipperdevices.core.progress.DetailedProgressWrapperTracker
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
+import kotlinx.coroutines.CancellationException
 
 interface DiffKeyExecutor {
     data class DiffProgressDetail(
@@ -60,6 +61,8 @@ class DiffKeyExecutorImpl @Inject constructor() : DiffKeyExecutor, LogTagProvide
                 )
                 execute(source, target, diff)
                 return@mapIndexedNotNull diff
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (executeError: Exception) {
                 error(executeError) { "While apply diff $diff we have error" }
             }

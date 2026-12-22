@@ -52,7 +52,7 @@ class SynchronizationApiImpl @Inject constructor(
             }
         }
         markDirty = false
-        val localSynchronizationTask = synchronizationTaskBuilder.build()
+        val localSynchronizationTask = synchronizationTaskBuilder.build(force)
         info { "Create synchronization task ${localSynchronizationTask.hashCode()}" }
 
         localSynchronizationTask.start(input = Unit) { taskState ->
@@ -62,7 +62,7 @@ class SynchronizationApiImpl @Inject constructor(
                 isLaunched.compareAndSet(true, false)
                 info { "Mark launched false" }
                 if (markDirty) {
-                    startSynchronization()
+                    startSynchronization(force = true)
                 }
             }
         }

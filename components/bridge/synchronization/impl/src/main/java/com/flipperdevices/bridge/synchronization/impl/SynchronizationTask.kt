@@ -47,7 +47,7 @@ interface SynchronizationTask {
     suspend fun onStop()
 
     interface Builder {
-        fun build(): SynchronizationTask
+        fun build(force: Boolean): SynchronizationTask
     }
 }
 
@@ -59,13 +59,14 @@ class SynchronizationTaskBuilder @Inject constructor(
     private val syncWearableApi: SyncWearableApi,
     private val mfKey32Api: MfKey32Api
 ) : SynchronizationTask.Builder {
-    override fun build(): SynchronizationTask {
+    override fun build(force: Boolean): SynchronizationTask {
         return SynchronizationTaskImpl(
             featureProvider,
             simpleKeyApi,
             metricApi,
             syncWearableApi,
-            mfKey32Api
+            mfKey32Api,
+            force
         )
     }
 }
@@ -77,7 +78,8 @@ class SynchronizationTaskImpl(
     private val simpleKeyApi: SimpleKeyApi,
     private val metricApi: MetricApi,
     private val syncWearableApi: SyncWearableApi,
-    private val mfKey32Api: MfKey32Api
+    private val mfKey32Api: MfKey32Api,
+    private val force: Boolean
 ) : FOneTimeExecutionBleTask<Unit, SynchronizationState>(),
     SynchronizationTask,
     LogTagProvider {
@@ -203,7 +205,8 @@ class SynchronizationTaskImpl(
                 min = 0f,
                 max = 0.90f,
                 progressListener = progressTracker
-            )
+            ),
+            force = force
         )
         taskComponent.favoriteSynchronization.syncFavorites(
             DetailedProgressWrapperTracker(

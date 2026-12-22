@@ -19,7 +19,8 @@ interface KeysSynchronization {
      * @return keys changed
      */
     suspend fun syncKeys(
-        progressTracker: DetailedProgressWrapperTracker
+        progressTracker: DetailedProgressWrapperTracker,
+        force: Boolean = false
     ): Int
 }
 
@@ -37,7 +38,8 @@ class KeysSynchronizationImpl @Inject constructor(
     override val TAG = "KeysSynchronization"
 
     override suspend fun syncKeys(
-        progressTracker: DetailedProgressWrapperTracker
+        progressTracker: DetailedProgressWrapperTracker,
+        force: Boolean
     ): Int {
         val typesUpdateTimestamps = timestampSynchronizationChecker.fetchFoldersTimestamp(
             FlipperKeyType.entries.toTypedArray(),
@@ -49,7 +51,7 @@ class KeysSynchronizationImpl @Inject constructor(
         )
 
         val typesToUpdates = typesUpdateTimestamps.filter { (type, timestamp) ->
-            isNeedUpdate(type, timestamp)
+            force || isNeedUpdate(type, timestamp)
         }
         if (typesToUpdates.isEmpty()) {
             return -1

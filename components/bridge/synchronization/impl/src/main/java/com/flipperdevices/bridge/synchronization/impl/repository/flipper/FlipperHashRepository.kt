@@ -1,5 +1,6 @@
 package com.flipperdevices.bridge.synchronization.impl.repository.flipper
 
+import com.flipperdevices.bridge.connection.feature.rpc.api.exception.FRpcStorageNotExistException
 import com.flipperdevices.bridge.connection.feature.storage.api.fm.FListingStorageApi
 import com.flipperdevices.bridge.connection.feature.storage.api.model.FileType
 import com.flipperdevices.bridge.connection.feature.storage.api.model.ListingItemWithHash
@@ -50,8 +51,9 @@ class FlipperHashRepositoryImpl @Inject constructor(
         val fileTypePath = Path("/ext/").resolve(keyType.flipperDir).toString()
         val files = flipperStorageApi.lsWithMd5(fileTypePath)
             .onFailure { error(it) { "#getHashesForType could not get directories" } }
-            .getOrNull()
-            .orEmpty()
+            .getOrElse { failure ->
+                if (failure is FRpcStorageNotExistException) emptyList() else throw failure
+            }
         info { "Receive ${files.size} files" }
         tracker.onProgress(
             current = 1f,
