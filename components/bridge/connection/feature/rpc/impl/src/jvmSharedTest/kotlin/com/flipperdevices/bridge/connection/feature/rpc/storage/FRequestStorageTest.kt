@@ -4,6 +4,7 @@ import com.flipperdevices.bridge.connection.feature.rpc.model.FlipperRequest
 import com.flipperdevices.bridge.connection.feature.rpc.model.FlipperRequestPriority
 import com.flipperdevices.bridge.connection.feature.rpc.model.wrapToRequest
 import com.flipperdevices.protobuf.Main
+import com.flipperdevices.protobuf.system.PingRequest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -20,9 +21,9 @@ class FRequestStorageTest {
 
     @Test
     fun `Check that object with highest priority returns first`() = runBlocking {
-        val lowPriority = Main().wrapToRequest(FlipperRequestPriority.BACKGROUND)
-        val mediumPriority = Main().wrapToRequest()
-        val highestPriority = Main().wrapToRequest(FlipperRequestPriority.FOREGROUND)
+        val lowPriority = Main(system_ping_request = PingRequest()).wrapToRequest(FlipperRequestPriority.BACKGROUND)
+        val mediumPriority = Main(system_ping_request = PingRequest()).wrapToRequest()
+        val highestPriority = Main(system_ping_request = PingRequest()).wrapToRequest(FlipperRequestPriority.FOREGROUND)
 
         subject.sendRequest(mediumPriority, lowPriority, highestPriority)
 
@@ -33,9 +34,9 @@ class FRequestStorageTest {
 
     @Test
     fun `Check that oldest object returns first`() = runBlocking {
-        val lowPriority = FlipperRequest(Main(), 300L)
-        val mediumPriority = FlipperRequest(Main(), 200L)
-        val highestPriority = FlipperRequest(Main(), 100L)
+        val lowPriority = FlipperRequest(Main(system_ping_request = PingRequest()), 300L)
+        val mediumPriority = FlipperRequest(Main(system_ping_request = PingRequest()), 200L)
+        val highestPriority = FlipperRequest(Main(system_ping_request = PingRequest()), 100L)
 
         subject.sendRequest(mediumPriority, lowPriority, highestPriority)
 
@@ -46,7 +47,7 @@ class FRequestStorageTest {
 
     @Test
     fun `Return null if not present request`() = runBlocking {
-        val request = Main().wrapToRequest(FlipperRequestPriority.BACKGROUND)
+        val request = Main(system_ping_request = PingRequest()).wrapToRequest(FlipperRequestPriority.BACKGROUND)
 
         subject.sendRequest(request)
 

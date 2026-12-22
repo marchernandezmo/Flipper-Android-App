@@ -1,0 +1,68 @@
+name: NFC Recovery LAB — read-only APK
+on:
+  push:
+    branches: ['lab/nfc-readonly-recovery']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nfc-recovery-lab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test-and-build:
+    if: github.repository == 'marchernandezmo/Flipper-Android-App' && github.ref == 'refs/heads/lab/nfc-readonly-recovery'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ORG_GRADLE_PROJECT_is_google_feature: 'false'
+      ORG_GRADLE_PROJECT_is_metric_enabled: 'false'
+      ORG_GRADLE_PROJECT_is_sentry_publish: 'false'
+      ORG_GRADLE_PROJECT_source_install: 'unknown'
+      ORG_GRADLE_PROJECT_current_flavor_type: 'PROD'
+      ORG_GRADLE_PROJECT_version_name: '1.8.1-nfc-recovery-lab'
+      ORG_GRADLE_PROJECT_version_code: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - name: Install SDK
+        run: sdkmanager 'platforms;android-37' 'build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Run synchronization and RPC regression tests
+        run: |
+          ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g \
+            :components:bridge:synchronization:impl:testAndroidHostTest \
+            :components:bridge:connection:feature:rpc:impl:testAndroidHostTest
+      - name: Build isolated debug APK
+        run: |
+          ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g :instances:android:app:assembleDebug
+      - name: Verify isolation and signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find instances/android/app/build/outputs/apk/debug -type f -name '*.apk')
+          test "${#apks[@]}" -eq 1
+          mkdir artifact
+          cp "${apks[0]}" artifact/flipper-nfc-recovery-lab.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/aapt" dump badging artifact/flipper-nfc-recovery-lab.apk > artifact/apk-info.txt
+          grep -F "package: name='com.marchernandezmo.flipper.nfcrecovery'" artifact/apk-info.txt
+          "$tools/aapt" dump permissions artifact/flipper-nfc-recovery-lab.apk > artifact/permissions.txt
+          if grep -F 'android.permission.INTERNET' artifact/permissions.txt; then exit 1; fi
+          "$tools/apksigner" verify --verbose --print-certs artifact/flipper-nfc-recovery-lab.apk > artifact/signing.txt
+          (cd artifact && sha256sum flipper-nfc-recovery-lab.apk > SHA256SUMS)
+      - name: Upload test APK only after passing tests and checks
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: flipper-nfc-recovery-lab-${{ github.sha }}
+          path: artifact/
+          if-no-files-found: error
+          retention-days: 7

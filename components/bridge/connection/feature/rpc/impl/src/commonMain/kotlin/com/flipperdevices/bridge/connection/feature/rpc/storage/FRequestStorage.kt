@@ -18,6 +18,9 @@ class FRequestStorage @Inject constructor() : LogTagProvider {
     )
 
     fun sendRequest(vararg requests: FlipperRequest) {
+        require(requests.all { RecoveryRpcPolicy.permits(it.data) }) {
+            "NFC recovery LAB blocks non-read-only RPC"
+        }
         queue.addAll(requests)
         info { "Add new request. New request storage size: ${queue.size}" }
     }

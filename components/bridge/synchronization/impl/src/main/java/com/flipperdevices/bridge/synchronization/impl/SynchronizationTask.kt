@@ -3,9 +3,6 @@ package com.flipperdevices.bridge.synchronization.impl
 import com.flipperdevices.bridge.connection.feature.provider.api.FFeatureProvider
 import com.flipperdevices.bridge.connection.feature.provider.api.getSync
 import com.flipperdevices.bridge.connection.feature.storage.api.FStorageFeatureApi
-import com.flipperdevices.bridge.connection.feature.storage.api.fm.FFileStorageMD5Api
-import com.flipperdevices.bridge.dao.api.delegates.key.SimpleKeyApi
-import com.flipperdevices.bridge.dao.api.model.FlipperKeyType
 import com.flipperdevices.bridge.synchronization.api.SynchronizationState
 import com.flipperdevices.bridge.synchronization.impl.di.TaskSynchronizationComponent
 import com.flipperdevices.bridge.synchronization.impl.executor.DiffKeyExecutor
@@ -17,19 +14,13 @@ import com.flipperdevices.core.di.AppGraph
 import com.flipperdevices.core.di.ComponentHolder
 import com.flipperdevices.core.ktx.jre.FlipperDispatchers
 import com.flipperdevices.core.log.LogTagProvider
-import com.flipperdevices.core.log.error
 import com.flipperdevices.core.log.info
 import com.flipperdevices.core.progress.DetailedProgressListener
 import com.flipperdevices.core.progress.DetailedProgressWrapperTracker
 import com.flipperdevices.core.ui.lifecycle.FOneTimeExecutionBleTask
-import com.flipperdevices.metric.api.MetricApi
-import com.flipperdevices.metric.api.events.complex.SynchronizationEnd
-import com.flipperdevices.nfc.mfkey32.api.MfKey32Api
-import com.flipperdevices.wearable.sync.handheld.api.SyncWearableApi
 import dev.zacsweers.metro.ContributesBinding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
@@ -53,20 +44,11 @@ interface SynchronizationTask {
 
 @ContributesBinding(AppGraph::class, binding<SynchronizationTask.Builder>())
 class SynchronizationTaskBuilder @Inject constructor(
-    private val featureProvider: FFeatureProvider,
-    private val simpleKeyApi: SimpleKeyApi,
-    private val metricApi: MetricApi,
-    private val syncWearableApi: SyncWearableApi,
-    private val mfKey32Api: MfKey32Api
+    private val featureProvider: FFeatureProvider
 ) : SynchronizationTask.Builder {
     override fun build(force: Boolean): SynchronizationTask {
         return SynchronizationTaskImpl(
-            featureProvider,
-            simpleKeyApi,
-            metricApi,
-            syncWearableApi,
-            mfKey32Api,
-            force
+            featureProvider
         )
     }
 }
@@ -74,12 +56,7 @@ class SynchronizationTaskBuilder @Inject constructor(
 private const val START_SYNCHRONIZATION_PERCENT = 0.01f
 
 class SynchronizationTaskImpl(
-    private val featureProvider: FFeatureProvider,
-    private val simpleKeyApi: SimpleKeyApi,
-    private val metricApi: MetricApi,
-    private val syncWearableApi: SyncWearableApi,
-    private val mfKey32Api: MfKey32Api,
-    private val force: Boolean
+    private val featureProvider: FFeatureProvider
 ) : FOneTimeExecutionBleTask<Unit, SynchronizationState>(),
     SynchronizationTask,
     LogTagProvider {
@@ -155,7 +132,6 @@ class SynchronizationTaskImpl(
         progressTracker: DetailedProgressWrapperTracker
     ) {
         info { "#startInternal" }
-        val mfKey32check = scope.async { checkMfKey32Safe(storageFeatureApi.md5Api()) }
         try {
             progressTracker.onProgress(
                 current = START_SYNCHRONIZATION_PERCENT,
@@ -173,7 +149,6 @@ class SynchronizationTaskImpl(
                 current = 1.0f,
                 detail = SynchronizationTask.SynchronizationFinishedProgressDetail
             )
-            mfKey32check.await()
         } catch (
             @Suppress("SwallowedException")
             restartException: RestartSynchronizationException
@@ -183,61 +158,17 @@ class SynchronizationTaskImpl(
         }
     }
 
-    private suspend fun checkMfKey32Safe(mD5Api: FFileStorageMD5Api) = try {
-        mfKey32Api.checkBruteforceFileExist(mD5Api)
-    } catch (throwable: Throwable) {
-        error(throwable) { "Failed check mfkey32" }
-    }
-
     private suspend fun launch(
         storageFeatureApi: FStorageFeatureApi,
         progressTracker: DetailedProgressWrapperTracker
     ) = withContext(FlipperDispatchers.workStealingDispatcher) {
-        val startSynchronizationTime = System.currentTimeMillis()
         val taskComponent = TaskSynchronizationComponent.ManualFactory
             .create(
                 deps = ComponentHolder.component(),
                 storageFeatureApi = storageFeatureApi
             )
 
-        val keysChanged = taskComponent.keysSynchronization.syncKeys(
-            DetailedProgressWrapperTracker(
-                min = 0f,
-                max = 0.90f,
-                progressListener = progressTracker
-            ),
-            force = force
-        )
-        taskComponent.favoriteSynchronization.syncFavorites(
-            DetailedProgressWrapperTracker(
-                min = 0.90f,
-                max = 0.95f,
-                progressListener = progressTracker
-            )
-        )
-        val endSynchronizationTime = System.currentTimeMillis() - startSynchronizationTime
-        reportSynchronizationEnd(endSynchronizationTime, keysChanged)
-
-        try {
-            syncWearableApi.updateWearableIndex()
-        } catch (throwable: Exception) {
-            error(throwable) { "Error while try update wearable index" }
-        }
+        taskComponent.keysSynchronization.syncKeys(progressTracker, force = true)
         progressTracker.onProgress(1.0f, SynchronizationTask.SynchronizationFinishedProgressDetail)
-    }
-
-    private suspend fun reportSynchronizationEnd(totalTime: Long, keysChanged: Int) {
-        val keys = simpleKeyApi.getAllKeys().groupBy { it.path.keyType }
-        metricApi.reportComplexEvent(
-            SynchronizationEnd(
-                subghzCount = keys[FlipperKeyType.SUB_GHZ]?.size ?: 0,
-                rfidCount = keys[FlipperKeyType.RFID]?.size ?: 0,
-                nfcCount = keys[FlipperKeyType.NFC]?.size ?: 0,
-                infraredCount = keys[FlipperKeyType.INFRARED]?.size ?: 0,
-                iButtonCount = keys[FlipperKeyType.I_BUTTON]?.size ?: 0,
-                synchronizationTimeMs = totalTime,
-                changesCount = keysChanged
-            )
-        )
     }
 }
